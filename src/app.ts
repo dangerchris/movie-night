@@ -864,6 +864,8 @@ export function createApp({ db, auth, movies, adminEmails, library = null, notif
       const m = movieView(cachedMovie(r.tmdb_id), s.region);
       list.push({ ...m, lastProposed: r.on, proposedBy: r.proposed_by ? names.get(r.proposed_by) ?? r.proposed_by : null, passedOver: passed.get(r.tmdb_id) ?? 0 });
     }
+    // Most passed over first; ties stay newest first.
+    list.sort((a, b) => b.passedOver - a.passedOver);
     return c.json({ movies: list });
   });
 

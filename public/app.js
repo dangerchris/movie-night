@@ -536,15 +536,24 @@ function showSuggestions() {
   if (pastProposals === null && libraryMovies === null && watchlistMovies === null) { box.innerHTML = `<p class="muted small">Loading suggestions…</p>`; return; }
   const past = pastProposals ?? [];
   const pastIds = new Set(past.map((m) => m.id));
-  const wl = (watchlistMovies ?? []).filter((m) => !pastIds.has(m.id));
-  const wlIds = new Set(wl.map((m) => m.id));
-  const lib = (libraryMovies ?? []).filter((m) => !pastIds.has(m.id) && !wlIds.has(m.id));
-  for (const m of [...past, ...wl, ...lib]) known.set(m.id, m);
+  const lib = (libraryMovies ?? []).filter((m) => !pastIds.has(m.id));
+  const libIds = new Set(lib.map((m) => m.id));
+  const wlOf = new Map((watchlistMovies ?? []).map((m) => [m.id, m]));
+  const wl = (watchlistMovies ?? []).filter((m) => !pastIds.has(m.id) && !libIds.has(m.id));
+  for (const m of [...past, ...lib, ...wl]) known.set(m.id, m);
   const when = (m) => fmtDate(m.lastProposed, { month: "short", day: "numeric" });
   let html = "";
   if (past.length)
     html += `<p class="results-heading">Proposed before, never picked</p>`
       + past.map((m) => resultHtml(m, `${passedHtml(m)}<br>Last: ${esc(when(m))}${m.proposedBy ? ` · ${esc(m.proposedBy)}` : ""}`)).join("");
+  if (libraryMovies === null)
+    html += `<p class="results-heading muted">Loading the Jellyfin library…</p>`;
+  else if (lib.length) {
+    const who = libraryUsers.length ? `nobody (${libraryUsers.join(", ")}) has watched` : "unwatched";
+    html += `<p class="results-heading">In the library, ${esc(who)}<span class="muted small"> · ${lib.length}, newest first</span></p>`
+      + lib.map((m) => resultHtml(m, [wlOf.has(m.id) ? watchlistCaption(wlOf.get(m.id)) : "",
+          passedHtml(m)].filter(Boolean).join(" "))).join("");
+  }
   if (watchlistMovies === null)
     html += `<p class="results-heading muted">Loading Letterboxd watchlists…</p>`;
   else if (wl.length)
@@ -553,13 +562,6 @@ function showSuggestions() {
           passedHtml(m)].filter(Boolean).join(" "))).join("");
   if (watchlistInfo.failed?.length)
     html += `<p class="results-heading muted small">Couldn't load ${esc(watchlistInfo.failed.join(", "))}'s Letterboxd watchlist right now.</p>`;
-  if (libraryMovies === null)
-    html += `<p class="results-heading muted">Loading the Jellyfin library…</p>`;
-  else if (lib.length) {
-    const who = libraryUsers.length ? `nobody (${libraryUsers.join(", ")}) has watched` : "unwatched";
-    html += `<p class="results-heading">In the library, ${esc(who)}<span class="muted small"> · ${lib.length}, newest first</span></p>`
-      + lib.map((m) => resultHtml(m, passedHtml(m))).join("");
-  }
   box.innerHTML = html
     ? `<p class="results-hint muted small">Pick from these, or search for any movie above.</p>` + html
     : `<p class="muted small">Search for a movie, then click it to add it to a slot.</p>`;
