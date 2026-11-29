@@ -108,14 +108,16 @@ function ratingHtml(n) {
         data-action="rate-cancel" data-date="${n.date}">Cancel</button></span>`
     : "";
   return `<div class="rating${pending ? " pending" : ""}">
-    <span class="rating-mine">${starsHtml(staged, { date: n.date, label: "Your rating" })}<button type="button" class="like-btn"
-      data-action="like" data-date="${n.date}" aria-pressed="${n.myLike}" aria-label="${n.myLike ? "Unlike" : "Like"}"
-      title="${n.myLike ? "You liked this" : "Like"}">${heartSvg(n.myLike)}</button></span>
+    <span class="rating-mine">${starsHtml(staged, { date: n.date, label: "Your rating" })}${likeBtnHtml(n)}</span>
     ${confirmHtml}
     ${pending ? "" : avg}
     ${n.likes.length ? `<span class="like-count" title="Liked by ${esc(likers)}">${heartSvg()} ${n.likes.length}</span>` : ""}
   </div>`;
 }
+
+/** Your like toggle for a watched night. */
+const likeBtnHtml = (n) => `<button type="button" class="like-btn" data-action="like" data-date="${n.date}"
+  aria-pressed="${n.myLike}" aria-label="${n.myLike ? "Unlike" : "Like"}" title="${n.myLike ? "You liked this" : "Like"}">${heartSvg(n.myLike)}</button>`;
 
 /** A heart sized to the surrounding text: filled, or outlined when `filled` is false. */
 const heartSvg = (filled = true) => `<svg class="heart ${filled ? "filled" : ""}" viewBox="0 0 24 24" aria-hidden="true">
@@ -148,6 +150,7 @@ function render() {
   const [next, ...rest] = s.upcoming;
   const main = $("#main");
   main.innerHTML = `
+    ${toRateHtml()}
     <section>${next ? nightHtml(next, true) : `<p class="muted">No upcoming nights.</p>`}</section>
     ${rest.length || state.skipped?.length ? `<section><h2 class="section-title">Coming up</h2>${withSkipped(rest)}</section>` : ""}
     ${s.past.length ? `<section><h2 class="section-title">Past nights</h2><div class="past-list">${s.past.map(pastHtml).join("")}</div></section>` : ""}
@@ -253,6 +256,30 @@ function nightHtml(n, isNext) {
     <div class="posters">${slots}</div>
     ${actions.length ? `<div class="night-actions">${actions.join("")}</div>` : ""}
   </article>`;
+}
+
+/** Watched nights you haven't rated yet, newest first, each with big stars to rate it in a tap. */
+function toRateHtml() {
+  const nights = [...state.upcoming, ...state.past].filter((n) => n.canRate && n.myRating === null)
+    .sort((a, b) => b.on.localeCompare(a.on));
+  if (!nights.length) return "";
+  const rows = nights.map((n) => {
+    const m = n.proposals.find((p) => p.id === n.selectedId);
+    if (!m) return "";
+    const pending = pendingRating.has(n.date);
+    const staged = pending ? pendingRating.get(n.date) : null;
+    return `<div class="to-rate-item${pending ? " pending" : ""}">
+      ${posterHtml(m, { size: "w185" })}
+      <div class="meta"><b>${esc(m.title)}</b>${esc(fmtDate(n.on, { weekday: "short", month: "short", day: "numeric" }))}</div>
+      <div class="to-rate-controls">
+        ${starsHtml(staged, { date: n.date, label: `Rate ${m.title}` })}
+        ${likeBtnHtml(n)}
+        ${pending && staged !== null ? `<button type="button" class="btn primary small" data-action="rate-save" data-date="${n.date}">Save ${fmtStars(staged)}★</button>
+          <button type="button" class="link-btn" data-action="rate-cancel" data-date="${n.date}">Cancel</button>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+  return `<section class="to-rate"><h2 class="section-title">Rate what you watched<span class="muted small"> · ${nights.length}</span></h2>${rows}</section>`;
 }
 
 function pastHtml(n) {
@@ -776,7 +803,7 @@ const patchP = (email, body, msg) => act(() => api("PATCH", `/api/participants/$
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("[data-action]");
   // Tapping a poster toggles its card (touch has no hover); clicks outside the card close it.
-  const posterEl = e.target.closest(".posters [data-movie], .past-item [data-movie]");
+  const posterEl = e.target.closest(".posters [data-movie], .past-item [data-movie], .to-rate [data-movie]");
   if (posterEl && !t) {
     if (e.pointerType === "mouse") showPop(posterEl);
     else posterEl === popFor && !pop.hidden ? hidePop() : showPop(posterEl);

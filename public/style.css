@@ -176,6 +176,22 @@ section + section { margin-top: 36px; }
 .pop-ratings { display: flex; flex-direction: column; gap: 2px; }
 .pop-ratings .star-rating { font-size: 13px; margin-left: 4px; }
 
+/* ---------- rate what you watched ---------- */
+.to-rate { margin-bottom: 28px; }
+.to-rate-item {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 6px 14px;
+  padding: 10px 14px 10px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line);
+}
+.to-rate-item + .to-rate-item { margin-top: 8px; }
+.to-rate-item.pending { border-color: rgba(242, 181, 68, .55); }
+.to-rate-item .poster { width: 52px; }
+.to-rate-item .meta { font-size: 13px; color: var(--muted); min-width: 0; }
+.to-rate-item .meta b { display: block; color: var(--text); font-weight: 500; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.to-rate-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.to-rate .star-rating { font-size: 32px; }
+.to-rate .like-btn { font-size: 28px; }
+.to-rate-item.pending .star-fill { opacity: .7; }
+
 /* ---------- movie popover ---------- */
 .movie-pop {
   position: fixed; z-index: 50; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto;
@@ -267,6 +283,9 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 .attribution { max-width: 1080px; margin: 0 auto; padding: 10px 20px 30px; color: var(--muted); font-size: 12px; }
 
 @media (max-width: 640px) {
+  .to-rate-item { grid-template-columns: 44px minmax(0, 1fr); }
+  .to-rate-item .poster { width: 44px; }
+  .to-rate-controls { grid-column: 1 / -1; justify-content: flex-start; }
   .topbar { padding-top: 16px; }
   .topbar h1 { font-size: 24px; }
   main { padding: 8px 16px 32px; }
