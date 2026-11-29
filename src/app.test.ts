@@ -545,6 +545,34 @@ describe("api", () => {
     expect((await call("a@x.com", "GET", "/api/library/poster/not-an-id")).status).toBe(404);
   });
 
+  test("rating or liking a pick marks it played in Jellyfin for that person, once", async () => {
+    const marked: string[] = [];
+    const seenBy = ["B"];
+    const lib = {
+      async movies() {
+        return { matchedUsers: ["A", "B"], movies: [
+          { tmdbId: 7, jellyfinId: "j7", title: "Seven", year: 2007, added: "2026-09-01", seenBy: [...seenBy] },
+        ] };
+      },
+      async poster() { return new Response("img"); },
+      async markPlayed(id: string, name: string, on: string) { marked.push(`${id}:${name}:${on}`); seenBy.push(name); return true; },
+    };
+    const { app, call, setDay } = setup(lib);
+    await call(null, "POST", "/api/setup", { email: "a@x.com", name: "A" });
+    await call("a@x.com", "POST", "/api/participants", { email: "b@x.com", name: "B" });
+    await call("a@x.com", "PUT", "/api/nights/2026-11-14/proposals", { tmdbIds: [7, 8, 9] });
+    await call("a@x.com", "PUT", "/api/nights/2026-11-14/selection", { tmdbId: 7 });
+    await call("a@x.com", "PUT", "/api/nights/2026-11-21/proposals", { tmdbIds: [1, 2, 3] });
+    await call("a@x.com", "PUT", "/api/nights/2026-11-21/selection", { tmdbId: 1 }); // not in the library
+    setDay("2026-11-22");
+    await call("a@x.com", "PUT", "/api/nights/2026-11-14/like", { liked: true });
+    await call("a@x.com", "PUT", "/api/nights/2026-11-14/rating", { stars: 4 });
+    await call("b@x.com", "PUT", "/api/nights/2026-11-14/rating", { stars: 3 }); // B has already played it
+    await call("a@x.com", "PUT", "/api/nights/2026-11-21/rating", { stars: 2 });
+    await app.syncPlayed();
+    expect(marked).toEqual(["j7:A:2026-11-14"]);
+  });
+
   test("library endpoint is harmless when Jellyfin isn't configured", async () => {
     const { call } = setup();
     await call(null, "POST", "/api/setup", { email: "a@x.com", name: "A" });

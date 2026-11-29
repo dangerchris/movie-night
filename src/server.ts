@@ -50,6 +50,9 @@ const remind = () => app.runReminders().catch((e) => console.error("reminders:",
 setTimeout(remind, 15_000);
 setInterval(remind, 5 * 60_000);
 
+// Catch up on marking rated/liked picks as played in Jellyfin (also runs after each rating or like).
+setTimeout(() => app.syncPlayed().catch((e) => console.error("jellyfin played:", e)), 20_000);
+
 const port = Number(env.PORT ?? 8795);
 console.log(`movie-night listening on http://0.0.0.0:${port}` + (env.TMDB_TOKEN ? "" : " (TMDB_TOKEN not set: search disabled)"));
 

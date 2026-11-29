@@ -11,6 +11,8 @@ export interface Library {
   /** Movies with TMDB ids; `names` are participant names to match against Jellyfin users. */
   movies(names: string[]): Promise<{ movies: LibraryMovie[]; matchedUsers: string[] }>;
   poster(jellyfinId: string): Promise<Response>;
+  /** Mark a movie played for the Jellyfin user with this name (case-insensitive); false if there's no such user. */
+  markPlayed?(jellyfinId: string, userName: string, on: string): Promise<boolean>;
 }
 
 const CACHE_MS = 10 * 60_000;
@@ -60,6 +62,15 @@ export function jellyfinLibrary(baseUrl: string, apiKey: string): Library | null
         value.catch(() => { if (cache?.value === value) cache = null; });
       }
       return cache.value;
+    },
+    async markPlayed(jellyfinId, userName, on) {
+      const user = ((await get("/Users")) as any[]).find((u) => String(u.Name).toLowerCase() === userName.trim().toLowerCase());
+      if (!user) return false;
+      const path = `/UserPlayedItems/${jellyfinId}?userId=${user.Id}&datePlayed=${encodeURIComponent(`${on}T12:00:00Z`)}`;
+      const res = await fetch(base + path, { method: "POST", headers });
+      if (!res.ok) throw new Error(`Jellyfin /UserPlayedItems failed (${res.status})`);
+      cache = null; // seen-by lists changed
+      return true;
     },
     async poster(jellyfinId) {
       const res = await fetch(`${base}/Items/${jellyfinId}/Images/Primary?maxWidth=342&quality=85`, { headers });

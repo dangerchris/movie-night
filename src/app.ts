@@ -737,6 +737,40 @@ export function createApp({ db, auth, movies, adminEmails, library = null, notif
     }
   }
 
+  /**
+   * Mark each watched pick as played in Jellyfin for everyone who rated or liked it, so the library
+   * suggestions know they've seen it. Never unmarks; reruns once if asked again while running.
+   */
+  let syncing: Promise<void> | null = null;
+  let syncAgain = false;
+  function syncPlayed(): Promise<void> {
+    const markPlayed = library?.markPlayed?.bind(library);
+    if (!markPlayed) return Promise.resolve();
+    if (syncing) { syncAgain = true; return syncing; }
+    syncing = (async () => {
+      do {
+        syncAgain = false;
+        const idx = await libraryIndex();
+        if (!idx) return;
+        const t = today(getSettings());
+        const names = new Map(q.participants.all().map((p) => [p.email, p.name]));
+        const rows = db.query<{ tmdb_id: number; held_on: string | null; email: string }, []>(
+          `SELECT l.selected_tmdb_id AS tmdb_id, l.held_on, x.email FROM lineup l
+             JOIN (SELECT night_id, email FROM ratings UNION SELECT night_id, email FROM likes) x ON x.night_id = l.id
+            WHERE l.selected_tmdb_id IS NOT NULL`).all();
+        for (const r of rows) {
+          const m = idx.byTmdb.get(r.tmdb_id);
+          const name = names.get(r.email);
+          if (!m || !name || m.seenBy.some((n) => n.toLowerCase() === name.toLowerCase())) continue;
+          try {
+            if (await markPlayed(m.jellyfinId, name, r.held_on ?? t)) m.seenBy.push(name);
+          } catch (e) { console.error("jellyfin played:", e); }
+        }
+      } while (syncAgain);
+    })().finally(() => { syncing = null; });
+    return syncing;
+  }
+
   // Fetch TMDB details for library movies in the background so posters and hover cards are ready.
   let warming = false;
   async function warmMovieCache(ids: number[]) {
@@ -972,6 +1006,7 @@ export function createApp({ db, auth, movies, adminEmails, library = null, notif
         .run(entry.id, me.email, halves);
       if (first) announceRating(entry, me.email, halves);
       announceIfAllRated(entry);
+      syncPlayed().catch((e) => console.error("jellyfin played:", e));
     }
     return c.json(stateView(me));
   });
@@ -982,8 +1017,10 @@ export function createApp({ db, auth, movies, adminEmails, library = null, notif
     const entry = watchedEntry(getSettings(), c.req.param("date"));
     const { liked } = await body(c);
     if (typeof liked !== "boolean") throw new HttpError(400, "bad_like");
-    if (liked) db.query("INSERT OR IGNORE INTO likes (night_id, email) VALUES (?, ?)").run(entry.id, me.email);
-    else db.query("DELETE FROM likes WHERE night_id = ? AND email = ?").run(entry.id, me.email);
+    if (liked) {
+      db.query("INSERT OR IGNORE INTO likes (night_id, email) VALUES (?, ?)").run(entry.id, me.email);
+      syncPlayed().catch((e) => console.error("jellyfin played:", e));
+    } else db.query("DELETE FROM likes WHERE night_id = ? AND email = ?").run(entry.id, me.email);
     return c.json(stateView(me));
   });
 
@@ -1209,5 +1246,5 @@ export function createApp({ db, auth, movies, adminEmails, library = null, notif
 
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
-  return Object.assign(app, { runReminders });
+  return Object.assign(app, { runReminders, syncPlayed });
 }
