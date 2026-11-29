@@ -71,6 +71,10 @@ function posterHtml(m, { size = "w342", cls = "", ribbon = "" } = {}) {
 
 const fmtStars = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
+// Ratings chosen but not yet saved, by night date (null = clearing your rating). Clicking the stars only
+// stages a rating; it is saved with the Save button.
+const pendingRating = new Map();
+
 /** Five stars filled to `value`; when editable, each half star is a button that sets the rating. */
 function starsHtml(value, { date = null, label = "" } = {}) {
   const pct = ((value ?? 0) / 5) * 100;
@@ -96,11 +100,19 @@ function ratingHtml(n) {
     ? `<span class="rating-avg" title="${esc(who)}">★ ${fmtStars(n.averageRating)} <span class="muted">· ${n.ratings.length} rating${n.ratings.length === 1 ? "" : "s"}</span></span>`
     : `<span class="muted">No ratings yet</span>`;
   const likers = n.likes.map((p) => p?.name ?? "?").join(", ");
-  return `<div class="rating">
-    <span class="rating-mine">${starsHtml(n.myRating, { date: n.date, label: "Your rating" })}<button type="button" class="like-btn"
+  const pending = pendingRating.has(n.date);
+  const staged = pending ? pendingRating.get(n.date) : n.myRating;
+  const confirmHtml = pending
+    ? `<span class="rating-confirm"><button type="button" class="btn primary small" data-action="rate-save" data-date="${n.date}">${
+        staged === null ? "Clear rating" : `Save ${fmtStars(staged)}★`}</button><button type="button" class="link-btn"
+        data-action="rate-cancel" data-date="${n.date}">Cancel</button></span>`
+    : "";
+  return `<div class="rating${pending ? " pending" : ""}">
+    <span class="rating-mine">${starsHtml(staged, { date: n.date, label: "Your rating" })}<button type="button" class="like-btn"
       data-action="like" data-date="${n.date}" aria-pressed="${n.myLike}" aria-label="${n.myLike ? "Unlike" : "Like"}"
       title="${n.myLike ? "You liked this" : "Like"}">${heartSvg(n.myLike)}</button></span>
-    ${avg}
+    ${confirmHtml}
+    ${pending ? "" : avg}
     ${n.likes.length ? `<span class="like-count" title="Liked by ${esc(likers)}">${heartSvg()} ${n.likes.length}</span>` : ""}
   </div>`;
 }
@@ -787,12 +799,24 @@ document.addEventListener("click", async (e) => {
       return act(() => api("PUT", `/api/nights/${date}/like`, { liked: !n?.myLike }), n?.myLike ? "Like removed" : "Liked");
     }
     case "rate": {
-      // Clicking your current rating again clears it.
+      // Stages a rating to confirm. Clicking your saved rating stages clearing it, or, while another
+      // rating is staged, goes back to the saved one.
       const n = [...state.upcoming, ...state.past].find((x) => x.date === date);
       const stars = Number(t.dataset.stars);
-      return act(() => api("PUT", `/api/nights/${date}/rating`, { stars: n?.myRating === stars ? null : stars }),
-        n?.myRating === stars ? "Rating cleared" : `Rated ${fmtStars(stars)} star${stars === 1 ? "" : "s"}`);
+      if (n?.myRating !== stars) pendingRating.set(date, stars);
+      else if (pendingRating.has(date)) pendingRating.delete(date);
+      else pendingRating.set(date, null);
+      return render();
     }
+    case "rate-save": {
+      if (!pendingRating.has(date)) return;
+      const stars = pendingRating.get(date);
+      const ok = await act(() => api("PUT", `/api/nights/${date}/rating`, { stars }),
+        stars === null ? "Rating cleared" : `Rated ${fmtStars(stars)} star${stars === 1 ? "" : "s"}`);
+      if (ok) { pendingRating.delete(date); render(); }
+      return;
+    }
+    case "rate-cancel": pendingRating.delete(date); return render();
     case "draft-add": {
       const m = known.get(Number(id));
       if (m && draft.length < 3 && !draft.some((d) => d.id === m.id)) { draft.push(m); renderDraft(); }

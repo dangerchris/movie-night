@@ -162,6 +162,8 @@ section + section { margin-top: 36px; }
 .rate-row .star-rating { font-size: 24px; }
 .past-item .star-rating { font-size: 17px; }
 .rating-mine { display: inline-flex; align-items: center; gap: 6px; }
+.rating-confirm { display: inline-flex; align-items: center; gap: 10px; }
+.rating.pending .star-fill { opacity: .7; }
 .heart { width: 1em; height: 1em; vertical-align: -0.125em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .heart.filled { fill: currentColor; }
 .like-btn { display: inline-flex; background: none; border: 0; padding: 0 2px; font-size: 17px; line-height: 1; color: var(--muted); cursor: pointer; }
